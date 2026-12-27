@@ -1233,5 +1233,29 @@
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
 
+  // ملف وصل من قائمة «مشاركة» في تطبيق آخر: يُفتح ثم تُحذف نسخته المؤقتة من الجهاز
+  async function openShared() {
+    const flag = new URLSearchParams(location.search).get('shared');
+    if (!flag) return;
+    history.replaceState(null, '', location.pathname);
+    const failed = () => toast('تعذّر استلام الملف. جرّب مشاركته مرة أخرى أو ارفعه من «رفع ملف».', true);
+    try {
+      const cache = await caches.open('shared-files');
+      const files = [];
+      for (const req of await cache.keys()) {
+        const res = await cache.match(req);
+        const name = decodeURIComponent(res.headers.get('X-Name') || 'مستند');
+        files.push(new File([await res.blob()], name, { type: res.headers.get('Content-Type') }));
+      }
+      await caches.delete('shared-files');
+      if (!files.length) return failed();
+      await openFile(files);
+    } catch (e) {
+      console.error(e);
+      failed();
+    }
+  }
+
   updateButtons();
+  openShared();
 })();

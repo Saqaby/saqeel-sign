@@ -1,7 +1,9 @@
 // Network first so updates show at once; the cache only serves when offline.
-const CACHE = 'sign-v12';
+const CACHE = 'sign-v13';
+// Files shared from other apps wait here until the page opens them, then it deletes them.
+const SHARED = 'shared-files';
 const SHELL = [
-  './', 'style.css?v=12', 'app.js?v=8', 'lib/fonts/tajawal.css?v=8',
+  './', 'style.css?v=13', 'app.js?v=13', 'lib/fonts/tajawal.css?v=13',
   'lib/pdf.min.js', 'lib/pdf.worker.min.js', 'lib/pdf-lib.min.js',
   'lib/fonts/tajawal-400-arabic.woff2', 'lib/fonts/tajawal-400-latin.woff2',
   'lib/fonts/tajawal-500-arabic.woff2', 'lib/fonts/tajawal-500-latin.woff2',
@@ -16,13 +18,33 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== SHARED).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
 
+async function receiveShare(req) {
+  const home = new URL('./', self.registration.scope);
+  try {
+    const files = (await req.formData()).getAll('files').filter((f) => f instanceof File && f.size);
+    await caches.delete(SHARED);
+    const cache = await caches.open(SHARED);
+    await Promise.all(files.map((f, i) => cache.put(new URL(`shared/${i}`, home), new Response(f, {
+      headers: { 'Content-Type': f.type || 'application/octet-stream', 'X-Name': encodeURIComponent(f.name) },
+    }))));
+    home.search = '?shared=1';
+  } catch {
+    home.search = '?shared=error';
+  }
+  return Response.redirect(home, 303);
+}
+
 self.addEventListener('fetch', (e) => {
   const req = e.request;
+  if (req.method === 'POST' && req.url === new URL('share-target', self.registration.scope).href) {
+    e.respondWith(receiveShare(req));
+    return;
+  }
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
   e.respondWith(
     fetch(req)
