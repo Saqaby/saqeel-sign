@@ -182,10 +182,8 @@ button:disabled{cursor:not-allowed;opacity:.45}
   .brand-logo{width:34px;height:34px}
   .brand h1{font-size:15px}
   .actions{
-    flex-wrap:nowrap;overflow-x:auto;width:100%;
-    padding-bottom:2px;scrollbar-width:none;
+    flex-wrap:nowrap;width:100%;gap:4px;
   }
-  .actions::-webkit-scrollbar{display:none}
   .btn{flex-direction:column;gap:3px;padding:6px 8px;font-size:11px;min-width:62px}
   .btn svg{width:20px;height:20px}
   .sep{display:none}
@@ -225,3 +223,13 @@ button:disabled{cursor:not-allowed;opacity:.45}
 
 /* رفع صورة توقيع من داخل نافذتي التوقيع */
 .modal-foot .sig-upload{margin-inline-end:auto}
+
+/* الجوال: كل الأزرار أيقونات بكلمة قصيرة في صف واحد دون تمرير */
+.btn .short{display:none}
+@media (max-width:640px){
+  .actions .btn{flex:1 1 0;min-width:0;padding:7px 0 5px;gap:3px;font-size:11px;line-height:1.2}
+  .btn .long{display:none}
+  .btn .short{display:inline}
+}
+@media (max-width:389px){ .actions .btn{font-size:9.5px} }
+@media (max-width:359px){ .actions{gap:2px} .actions .btn{font-size:8.5px} .subbar{gap:4px;padding-left:10px;padding-right:10px} .subbar .nav,.subbar .zoom{gap:3px} }
