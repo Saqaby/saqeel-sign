@@ -54,14 +54,14 @@
   const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
 
   // نافذة تأكيد داخل الصفحة (بديل confirm الذي لا يعمل في النسخة المستضافة)
-  function ask(message, yesLabel = 'متابعة', noLabel = 'إلغاء') {
+  function ask(message, yesLabel = 'متابعة', noLabel = 'إلغاء', focusNo = false) {
     return new Promise((resolve) => {
       const m = $('askModal');
       $('askText').textContent = message;
       $('askYes').textContent = yesLabel;
       $('askNo').textContent = noLabel;
       m.hidden = false;
-      $('askYes').focus();
+      $(focusNo ? 'askNo' : 'askYes').focus();
       const done = (v) => {
         m.hidden = true;
         $('askYes').onclick = $('askNo').onclick = null;
@@ -82,6 +82,7 @@
     $('btnSign').disabled = !has;
     $('btnStamp').disabled = !has;
     $('btnDownload').disabled = !has;
+    $('btnShare').disabled = !has;
     $('btnNew').disabled = !has;
     $('btnUndo').disabled = state.history.length === 0;
     $('btnDelete').disabled = !state.selectedId;
@@ -103,8 +104,7 @@
       fileInput.value = '';
       return toast('الرجاء اختيار ملف PDF أو صورة (JPG أو PNG)', true);
     }
-    if (state.pdf && state.items.length &&
-        !(await ask('سيتم إغلاق المستند الحالي وحذف التوقيع والختم منه. متابعة؟', 'فتح المستند الجديد'))) {
+    if (!(await confirmDiscard())) {
       fileInput.value = '';
       return;
     }
@@ -177,9 +177,15 @@
     closeSignaturePad(true);
   }
 
+  // يحمي المستند الموقّع أو المختوم من الضياع قبل تنزيله أو مشاركته
+  async function confirmDiscard() {
+    if (!state.dirty || !state.items.length) return true;
+    return ask('لم تحفظ المستند الحالي ولم تشاركه بعد، وسيضيع ما أضفته من توقيع أو ختم. هل أنت متأكد من رغبتك في مستند جديد؟',
+      'نعم، مستند جديد', 'لا، رجوع', true);
+  }
+
   async function newDocument() {
-    if (state.items.length && state.dirty &&
-        !(await ask('لم يتم تنزيل المستند الموقّع بعد. هل تريد البدء بمستند جديد؟', 'مستند جديد'))) return;
+    if (!(await confirmDiscard())) return;
     resetDocument();
     $('subbar').hidden = true;
     emptyEl.hidden = false;
@@ -322,6 +328,7 @@
   function undo() {
     if (!state.history.length) return;
     state.items = state.history.pop();
+    state.dirty = true;
     if (!state.items.find((i) => i.id === state.selectedId)) state.selectedId = null;
     renderItems();
     updateButtons();
@@ -1020,10 +1027,10 @@
     return out;
   }
 
-  async function exportPdf() {
+  async function exportPdf(deliver, action) {
     if (!state.pdf) return;
     if (!state.items.length &&
-        !(await ask('لم تُضف توقيعًا أو ختمًا بعد. هل تريد تنزيل المستند كما هو؟', 'تنزيل'))) return;
+        !(await ask('لم تُضف توقيعًا أو ختمًا بعد. هل تريد المتابعة بالمستند كما هو؟', action))) return;
     busy(true, 'جارٍ إنشاء ملف PDF…');
     try {
       let doc = await PDFDocument.load(state.bytes, { ignoreEncryption: true, updateMetadata: false });
@@ -1054,15 +1061,40 @@
       const out = await doc.save({ useObjectStreams: false });
       const base = state.fileName.replace(/\.pdf$/i, '');
       busy(false);
-      if (await download(out, `${base} - موقع.pdf`)) {
-        state.dirty = false;
-        toast('تم حفظ المستند الموقّع ✓');
-      }
+      await deliver(out, `${base} - موقع.pdf`);
     } catch (e) {
       console.error(e);
       toast('تعذّر إنشاء الملف: ' + (e && e.message ? e.message : e), true);
     } finally {
       busy(false);
+    }
+  }
+
+  async function saveSigned(bytes, name) {
+    if (!(await download(bytes, name))) return;
+    state.dirty = false;
+    toast('تم حفظ المستند الموقّع ✓');
+  }
+
+  const canShareFiles = !!navigator.canShare &&
+    navigator.canShare({ files: [new File(['x'], 'x.pdf', { type: 'application/pdf' })] });
+
+  async function shareSigned(bytes, name) {
+    const data = { files: [new File([bytes], name, { type: 'application/pdf' })] };
+    try {
+      try {
+        await navigator.share(data);
+      } catch (e) {
+        // المتصفح يشترط ضغطة حديثة، وقد تنتهي مهلتها أثناء تجهيز ملف كبير
+        if (e.name !== 'NotAllowedError') throw e;
+        if (!(await ask('المستند الموقّع جاهز.', 'مشاركة'))) return;
+        await navigator.share(data);
+      }
+      state.dirty = false;
+    } catch (e) {
+      if (e.name === 'AbortError') return;
+      console.error(e);
+      toast('تعذّرت المشاركة. نزّل المستند ثم شاركه من ملفات جهازك.', true);
     }
   }
 
@@ -1104,7 +1136,9 @@
   $('btnStamp').onclick = () => chooseOrNew('stamp');
   $('btnUndo').onclick = undo;
   $('btnDelete').onclick = () => deleteItem();
-  $('btnDownload').onclick = exportPdf;
+  $('btnDownload').onclick = () => exportPdf(saveSigned, 'تنزيل');
+  $('btnShare').onclick = () => exportPdf(shareSigned, 'مشاركة');
+  $('btnShare').hidden = !canShareFiles;
   $('btnNew').onclick = newDocument;
 
   $('sigClear').onclick = clearSignature;
