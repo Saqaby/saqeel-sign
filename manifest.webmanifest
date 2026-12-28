@@ -38,7 +38,6 @@
           "name": "files",
           "accept": [
             "application/pdf",
-            ".pdf",
             "image/*"
           ]
         }
