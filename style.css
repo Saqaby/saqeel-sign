@@ -233,3 +233,8 @@ button:disabled{cursor:not-allowed;opacity:.45}
 }
 @media (max-width:389px){ .actions .btn{font-size:9.5px} }
 @media (max-width:359px){ .actions{gap:2px} .actions .btn{font-size:8.5px} .subbar{gap:4px;padding-left:10px;padding-right:10px} .subbar .nav,.subbar .zoom{gap:3px} }
+@media (max-width:640px){
+  .modal-foot{flex-wrap:wrap;gap:6px;padding:12px}
+  .modal-foot .btn{font-size:12px;padding:8px 9px;min-width:0}
+  .modal-foot .btn svg{width:16px;height:16px}
+}
