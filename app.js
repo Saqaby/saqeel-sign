@@ -241,9 +241,10 @@
 
   async function renderPage(p) {
     const z = state.zoom;
-    if (p.renderedZoom === z || !state.pdf) return;
+    if (p.renderedZoom === z || !state.pdf || (pinch && p.renderedZoom)) return;
     if (p.task) { p.task.cancel(); p.task = null; }
-    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    // متصفحات الجوال لا ترسم لوحة أكبر من نحو 16 مليون بكسل
+    const dpr = Math.min(window.devicePixelRatio || 1, 3, Math.sqrt(16e6 / (p.vp.width * p.vp.height)) / z);
     const vp = p.page.getViewport({ scale: z * dpr });
     const tmp = document.createElement('canvas');
     tmp.width = Math.floor(vp.width);
@@ -268,29 +269,87 @@
     }
   }
 
-  function setZoom(z, keepCenter = true) {
+  // النقطة من المستند الواقعة تحت موضع على الشاشة، لتبقى تحته بعد التكبير
+  function anchorAt(x, y) {
+    let best = null, bestD = Infinity;
+    for (const p of state.pages) {
+      const r = p.el.getBoundingClientRect();
+      const d = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0;
+      if (d < bestD) { bestD = d; best = { el: p.el, fx: (x - r.left) / r.width, fy: (y - r.top) / r.height }; }
+    }
+    return best;
+  }
+  function holdAnchor(a, x, y) {
+    const r = a.el.getBoundingClientRect();
+    viewer.scrollLeft += r.left + a.fx * r.width - x;
+    viewer.scrollTop += r.top + a.fy * r.height - y;
+  }
+
+  // at: موضع التكبير على الشاشة (منتصف المعاينة إن لم يُحدد)، و null لعدم تثبيت أي نقطة
+  function setZoom(z, at) {
     z = clamp(Math.round(z * 100) / 100, MIN_ZOOM, MAX_ZOOM);
     if (!state.pdf) { state.zoom = z; return; }
-    // نحافظ على النقطة الواقعة في منتصف الشاشة
-    const fy = keepCenter ? (viewer.scrollTop + viewer.clientHeight / 2) / Math.max(1, pagesEl.scrollHeight) : 0;
-    const fx = keepCenter ? (viewer.scrollLeft + viewer.clientWidth / 2) / Math.max(1, pagesEl.scrollWidth) : 0;
+    if (at === undefined) {
+      const r = viewer.getBoundingClientRect();
+      at = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    }
+    const anchor = at && anchorAt(at.x, at.y);
     state.zoom = z;
     layoutPages();
-    if (keepCenter) {
-      viewer.scrollTop = fy * pagesEl.scrollHeight - viewer.clientHeight / 2;
-      viewer.scrollLeft = fx * pagesEl.scrollWidth - viewer.clientWidth / 2;
-    }
+    if (anchor) holdAnchor(anchor, at.x, at.y);
     for (const p of state.pages) {
       pageObserver.unobserve(p.el);
       pageObserver.observe(p.el);
     }
   }
 
+  // التكبير بالإصبعين: نغيّر الأبعاد فقط أثناء الحركة، ثم نعيد الرسم بوضوح عند رفع الإصبع
+  let pinch = null, cancelDrag = null;
+  function pinchTo(z, x, y) {
+    state.zoom = z = clamp(z, MIN_ZOOM, MAX_ZOOM);
+    for (const p of state.pages) {
+      p.el.style.width = p.vp.width * z + 'px';
+      p.el.style.height = p.vp.height * z + 'px';
+    }
+    for (const it of state.items) {
+      const el = pagesEl.querySelector(`.item[data-id="${it.id}"]`);
+      if (el) positionEl(el, it);
+    }
+    $('zoomLabel').textContent = Math.round(z * 100) + '%';
+    holdAnchor(pinch.anchor, x, y);
+  }
+  function endPinch() {
+    if (!pinch) return;
+    const at = pinch.at;
+    pinch = null;
+    setZoom(state.zoom, at);
+  }
+  const fingers = ([a, b]) => ({
+    x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2,
+    d: Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)),
+  });
+  viewer.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 2 || !state.pdf) return;
+    if (e.cancelable) e.preventDefault();
+    if (cancelDrag) cancelDrag();
+    const f = fingers(e.touches);
+    pinch = { zoom: state.zoom, d: f.d, anchor: anchorAt(f.x, f.y), at: f };
+  }, { passive: false });
+  viewer.addEventListener('touchmove', (e) => {
+    if (!pinch || e.touches.length < 2) return;
+    if (e.cancelable) e.preventDefault();
+    const f = pinch.at = fingers(e.touches);
+    pinchTo(pinch.zoom * f.d / pinch.d, f.x, f.y);
+  }, { passive: false });
+  for (const type of ['touchend', 'touchcancel']) {
+    viewer.addEventListener(type, (e) => { if (e.touches.length < 2) endPinch(); });
+  }
+
   function fitWidth() {
     if (!state.pages.length) return;
     const maxW = Math.max(...state.pages.map((p) => p.vp.width));
     const avail = viewer.clientWidth - 48 - 16;
-    setZoom(clamp(avail / maxW, MIN_ZOOM, 1.6), false);
+    setZoom(clamp(avail / maxW, MIN_ZOOM, 1.6), null);
   }
 
   function updateCurrentPage() {
@@ -561,6 +620,7 @@
   function startInteraction(e, it, el) {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     e.preventDefault();
+    if (pinch || cancelDrag) return; // إصبع ثانية: تكبير لا سحب
     select(it.id);
     const corner = e.target.dataset && e.target.dataset.corner;
     const z = state.zoom;
@@ -637,11 +697,21 @@
         positionEl(el, it);
       }
     };
-    const onUp = () => {
+    const stop = () => {
+      cancelDrag = null;
       showGuides(null);
       el.removeEventListener('pointermove', onMove);
       el.removeEventListener('pointerup', onUp);
       el.removeEventListener('pointercancel', onUp);
+    };
+    cancelDrag = () => {
+      stop();
+      Object.assign(it, before);
+      if (el.parentElement !== state.pages[it.page].overlay) state.pages[it.page].overlay.appendChild(el);
+      positionEl(el, it);
+    };
+    const onUp = () => {
+      stop();
       if (moved) {
         const after = { ...it };
         Object.assign(it, before);
@@ -1301,11 +1371,30 @@
     cancelAnimationFrame(scrollRaf);
     scrollRaf = requestAnimationFrame(updateCurrentPage);
   });
-  viewer.addEventListener('wheel', (e) => {
+  // تكبير المتصفح (Ctrl مع العجلة أو + و −، ولوحة اللمس) يُوجَّه إلى المستند ما دام مفتوحًا
+  const modalOpen = () => !!document.querySelector('.modal:not([hidden])');
+  window.addEventListener('wheel', (e) => {
     if (!e.ctrlKey || !state.pdf) return;
     e.preventDefault();
-    setZoom(state.zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1));
+    if (modalOpen()) return;
+    const at = viewer.contains(e.target) ? { x: e.clientX, y: e.clientY } : undefined;
+    setZoom(state.zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1), at);
   }, { passive: false });
+  document.addEventListener('keydown', (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey || !state.pdf) return;
+    const step = { '+': 1.2, '=': 1.2, '-': 1 / 1.2, 0: 0 }[e.key];
+    if (step === undefined) return;
+    e.preventDefault();
+    if (modalOpen()) return;
+    if (step) setZoom(state.zoom * step); else fitWidth();
+  });
+  // Safari له أحداث تكبير خاصة: نمنع تكبير الصفحة، ونكبّر المستند بلوحة لمس الماك
+  let gestureZoom = 1;
+  document.addEventListener('gesturestart', (e) => { e.preventDefault(); gestureZoom = state.zoom; });
+  document.addEventListener('gesturechange', (e) => {
+    e.preventDefault();
+    if (state.pdf && !navigator.maxTouchPoints && !modalOpen()) setZoom(gestureZoom * e.scale, { x: e.clientX, y: e.clientY });
+  });
 
   // سحب الملف وإفلاته
   viewer.addEventListener('dragover', (e) => { e.preventDefault(); viewer.classList.add('dragover'); });

@@ -1,9 +1,9 @@
 // Network first so updates show at once; the cache only serves when offline.
-const CACHE = 'sign-v19';
+const CACHE = 'sign-v20';
 // Files shared from other apps wait here until the page opens them, then it deletes them.
 const SHARED = 'shared-files';
 const SHELL = [
-  './', 'style.css?v=19', 'app.js?v=19', 'lib/fonts/tajawal.css?v=19',
+  './', 'style.css?v=20', 'app.js?v=20', 'lib/fonts/tajawal.css?v=20',
   'lib/pdf.min.js', 'lib/pdf.worker.min.js', 'lib/pdf-lib.min.js',
   'lib/fonts/tajawal-400-arabic.woff2', 'lib/fonts/tajawal-400-latin.woff2',
   'lib/fonts/tajawal-500-arabic.woff2', 'lib/fonts/tajawal-500-latin.woff2',

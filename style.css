@@ -31,6 +31,8 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{height:100%;margin:0}
+/* الإصبعان يكبّران المستند وحده (app.js)، فلا تكبر الصفحة وتختفي الأزرار */
+html,body,.viewer,.modal{touch-action:pan-x pan-y}
 body{
   font-family:var(--font);color:var(--ink);background:var(--bg);
   display:flex;flex-direction:column;overflow:hidden;
@@ -252,3 +254,6 @@ button:disabled{cursor:not-allowed;opacity:.45}
 @media (pointer:coarse){ .item-bar .edit{padding:5px 12px} }
 /* في أعلى الشاشة حتى لا تغطيها لوحة المفاتيح */
 @media (max-width:640px){ #textModal{align-items:flex-start} }
+
+/* الآيفون يكبّر الصفحة كلها عند الكتابة في حقل خطه أصغر من 16 */
+@media (pointer:coarse){ #pageInput,.save-label input{font-size:16px} #pageInput{padding:1px} }
