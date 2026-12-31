@@ -126,11 +126,12 @@ button:disabled{cursor:not-allowed;opacity:.45}
   .h.sw{left:-13px;bottom:-13px}.h.se{right:-13px;bottom:-13px}
 }
 .item-bar{
-  position:absolute;bottom:calc(100% + 10px);left:50%;transform:translateX(-50%);
+  position:absolute;bottom:calc(100% + 10px);left:50%;transform:translateX(calc(-50% + var(--shift, 0px)));
   display:none;align-items:center;gap:6px;padding:4px;border-radius:9px;
   background:var(--panel);box-shadow:0 3px 12px var(--shadow);direction:rtl;cursor:default;white-space:nowrap
 }
 .item.selected .item-bar{display:flex}
+.item-bar.below{bottom:auto;top:calc(100% + 10px)}
 .item-bar .x{border:0;background:#B03A3A;color:#fff;border-radius:6px;font-size:12px;padding:4px 10px}
 .item-bar .ink{width:22px;height:22px;padding:0;border-radius:50%;border:2px solid #fff;background:var(--c);box-shadow:0 0 0 1px #C3CCD5}
 .item-bar .ink.on{box-shadow:0 0 0 2px #2B7FC0}
@@ -231,10 +232,23 @@ button:disabled{cursor:not-allowed;opacity:.45}
   .btn .long{display:none}
   .btn .short{display:inline}
 }
-@media (max-width:389px){ .actions .btn{font-size:9.5px} }
+@media (max-width:429px){ .actions .btn{font-size:9.5px} }
 @media (max-width:359px){ .actions{gap:2px} .actions .btn{font-size:8.5px} .subbar{gap:4px;padding-left:10px;padding-right:10px} .subbar .nav,.subbar .zoom{gap:3px} }
 @media (max-width:640px){
   .modal-foot{flex-wrap:wrap;gap:6px;padding:12px}
   .modal-foot .btn{font-size:12px;padding:8px 9px;min-width:0}
   .modal-foot .btn svg{width:16px;height:16px}
 }
+
+/* نافذة الكتابة */
+.text-card{width:min(480px,100%)}
+.text-body{padding:18px;display:flex;flex-direction:column;gap:14px;font-size:14px;color:var(--muted)}
+#textInput{width:100%;resize:vertical;min-height:76px;font:500 18px/1.6 var(--font);padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink)}
+#textInput::placeholder{color:var(--muted);opacity:.75}
+.text-dates{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.chip{border:1px solid var(--line);background:var(--panel-2);color:var(--ink);border-radius:999px;padding:7px 14px;font-size:14px;font-weight:500}
+.chip:hover{border-color:var(--navy-2);background:var(--hover)}
+.item-bar .edit{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:6px;font-size:12px;padding:3px 10px}
+@media (pointer:coarse){ .item-bar .edit{padding:5px 12px} }
+/* في أعلى الشاشة حتى لا تغطيها لوحة المفاتيح */
+@media (max-width:640px){ #textModal{align-items:flex-start} }

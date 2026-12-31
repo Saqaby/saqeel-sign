@@ -12,8 +12,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="وقّع مستنداتك">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="stylesheet" href="lib/fonts/tajawal.css?v=18">
-<link rel="stylesheet" href="style.css?v=18">
+<link rel="stylesheet" href="lib/fonts/tajawal.css?v=19">
+<link rel="stylesheet" href="style.css?v=19">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="mark" viewBox="0 0 542 537"><g transform="translate(271.0,268.5)"><g transform="translate(4,17)"><rect x="-72" y="-78" width="40" height="96" rx="20" fill="#9AA7B4"/><rect x="32" y="-136" width="40" height="154" rx="20" fill="#4E96C8"/><rect x="136" y="-202" width="40" height="220" rx="20" fill="#2B7FC0"/><path d="M110,-230 L156,-286 L202,-230 Z" fill="#2B7FC0"/><rect x="-146" y="0" width="396" height="26" rx="13" fill="#0E3355"/><rect x="-128" y="26" width="360" height="40" rx="8" fill="#E4EBF1"/><rect x="-104" y="36" width="312" height="5" rx="2.5" fill="#C3CCD5"/><rect x="-104" y="49" width="312" height="5" rx="2.5" fill="#C3CCD5"/><path d="M250,78 H-184 a74,74 0 0 0 -74,74 v10 a74,74 0 0 0 74,74 h186" stroke="#0E3355" stroke-width="34" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g></g></symbol><symbol id="markNeg" viewBox="0 0 542 537"><g transform="translate(271.0,268.5)"><g transform="translate(4,17)"><rect x="-72" y="-78" width="40" height="96" rx="20" fill="#8FA6BC"/><rect x="32" y="-136" width="40" height="154" rx="20" fill="#79B8E4"/><rect x="136" y="-202" width="40" height="220" rx="20" fill="#FFFFFF"/><path d="M110,-230 L156,-286 L202,-230 Z" fill="#FFFFFF"/><rect x="-146" y="0" width="396" height="26" rx="13" fill="#FFFFFF"/><rect x="-128" y="26" width="360" height="40" rx="8" fill="#FFFFFF"/><rect x="-104" y="36" width="312" height="5" rx="2.5" fill="#0E3355"/><rect x="-104" y="49" width="312" height="5" rx="2.5" fill="#0E3355"/><path d="M250,78 H-184 a74,74 0 0 0 -74,74 v10 a74,74 0 0 0 74,74 h186" stroke="#FFFFFF" stroke-width="34" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g></g></symbol><symbol id="li" viewBox="0 0 24 24"><path d="M20.45 20.45h-3.56v-5.57c0-1.33-.03-3.04-1.85-3.04-1.86 0-2.14 1.44-2.14 2.94v5.67H9.35V9h3.41v1.56h.05c.47-.9 1.63-1.85 3.36-1.85 3.59 0 4.26 2.37 4.26 5.45v6.29zM5.34 7.43a2.07 2.07 0 1 1 0-4.14 2.07 2.07 0 0 1 0 4.14zM7.12 20.45H3.55V9h3.57v11.45zM22.22 0H1.77C.79 0 0 .77 0 1.72v20.56C0 23.23.79 24 1.77 24h20.45c.98 0 1.78-.77 1.78-1.72V1.72C24 .77 23.2 0 22.22 0z" fill="currentColor"/></symbol></svg>
@@ -37,6 +37,8 @@
       <svg viewBox="0 0 24 24"><path d="M3 17c3-1 4-6 6-6s1 5 3 5 3-3 5-3 2 2 4 2M4 21h16"/></svg><span class="long">إضافة توقيع</span><span class="short">توقيع</span></button>
     <button id="btnStamp" class="btn" disabled>
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/></svg><span class="long">إضافة الختم</span><span class="short">ختم</span></button>
+    <button id="btnText" class="btn" disabled title="كتابة نص مثل الاسم أو التاريخ">
+      <svg viewBox="0 0 24 24"><path d="M5 7V4h14v3M12 4v16M9 20h6"/></svg><span class="long">إضافة نص</span><span class="short">نص</span></button>
     <span class="sep"></span>
     <button id="btnUndo" class="btn ghost" disabled title="تراجع (Ctrl+Z)">
       <svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></svg><span class="long">تراجع</span><span class="short">تراجع</span></button>
@@ -116,6 +118,33 @@
   </div>
 </div>
 
+<!-- نافذة الكتابة -->
+<div id="textModal" class="modal" hidden>
+  <div class="modal-card text-card" role="dialog" aria-labelledby="textTitle">
+    <div class="modal-head">
+      <h3 id="textTitle">اكتب النص</h3>
+      <button class="icon" id="textClose" title="إغلاق">×</button>
+    </div>
+    <div class="text-body">
+      <textarea id="textInput" rows="2" maxlength="300" dir="auto" autocomplete="off" aria-labelledby="textTitle" placeholder="مثل: الاسم أو المسمى الوظيفي"></textarea>
+      <div class="text-dates">
+        <span>تاريخ اليوم:</span>
+        <button class="chip" id="dateHijri" title="إدراج التاريخ الهجري"></button>
+        <button class="chip" id="dateGreg" title="إدراج التاريخ الميلادي"></button>
+      </div>
+      <div class="colors">
+        <span>اللون:</span>
+        <button class="swatch active" data-color="#111111" style="--c:#111111" title="أسود"></button>
+        <button class="swatch" data-color="#0b1f5c" style="--c:#0b1f5c" title="أزرق داكن"></button>
+        <button class="swatch" data-color="#1d4ed8" style="--c:#1d4ed8" title="أزرق"></button>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn primary" id="textApply" disabled>إضافة إلى المستند</button>
+    </div>
+  </div>
+</div>
+
 <!-- المحفوظات على الجهاز -->
 <div id="libModal" class="modal" hidden>
   <div class="modal-card" role="dialog" aria-labelledby="libTitle">
@@ -185,6 +214,6 @@
 <script src="lib/pdf.min.js"></script>
 <script src="lib/pdf.worker.min.js"></script>
 <script src="lib/pdf-lib.min.js"></script>
-<script src="app.js?v=18"></script>
+<script src="app.js?v=19"></script>
 </body>
 </html>

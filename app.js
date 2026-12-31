@@ -27,7 +27,7 @@
     fileName: '',
     pages: [],          // { vp, el, canvas, overlay, renderedZoom, task }
     zoom: 1,
-    items: [],          // { id, type:'sig'|'stamp', page, x, y, w, h, src }
+    items: [],          // { id, type:'sig'|'stamp'|'text', page, x, y, w, h, src }
     selectedId: null,
     history: [],
     dirty: false,
@@ -81,6 +81,7 @@
     const has = !!state.pdf;
     $('btnSign').disabled = !has;
     $('btnStamp').disabled = !has;
+    $('btnText').disabled = !has;
     $('btnDownload').disabled = !has;
     $('btnShare').disabled = !has;
     $('btnNew').disabled = !has;
@@ -180,7 +181,7 @@
   // يحمي المستند الموقّع أو المختوم من الضياع قبل تنزيله أو مشاركته
   async function confirmDiscard() {
     if (!state.dirty || !state.items.length) return true;
-    return ask('لم تحفظ المستند الحالي ولم تشاركه بعد، وسيضيع ما أضفته من توقيع أو ختم. هل أنت متأكد من رغبتك في مستند جديد؟',
+    return ask('لم تحفظ المستند الحالي ولم تشاركه بعد، وسيضيع ما أضفته إليه. هل أنت متأكد من رغبتك في مستند جديد؟',
       'نعم، مستند جديد', 'لا، رجوع', true);
   }
 
@@ -338,6 +339,7 @@
     state.selectedId = id;
     for (const el of pagesEl.querySelectorAll('.item')) {
       el.classList.toggle('selected', +el.dataset.id === id);
+      placeBar(el);
     }
     updateButtons();
   }
@@ -352,11 +354,11 @@
   }
 
   // يضع عنصرًا جديدًا في منتصف الجزء الظاهر من الصفحة الحالية
-  function addItem(type, src, ratio, defaultWidth) {
+  function addItem(type, src, ratio, defaultWidth, extra) {
     updateCurrentPage();
     const pi = state.currentPage;
     const p = state.pages[pi];
-    let w = Math.min(defaultWidth, p.vp.width * 0.45);
+    let w = Math.min(defaultWidth, p.vp.width * (type === 'text' ? 0.9 : 0.45));
     let h = w / ratio;
     const maxH = p.vp.height * 0.3;
     if (h > maxH) { h = maxH; w = h * ratio; }
@@ -373,7 +375,7 @@
     // إزاحة بسيطة حتى لا يتطابق عنصران فوق بعضهما
     const offset = state.items.filter((i) => i.page === pi).length * 12;
     const it = {
-      id: nextId++, type, page: pi, src,
+      ...extra, id: nextId++, type, page: pi, src,
       w, h,
       x: clamp(cx - w / 2 + offset, 0, p.vp.width - w),
       y: clamp(cy - h / 2 + offset, 0, p.vp.height - h),
@@ -393,11 +395,11 @@
       const el = document.createElement('div');
       el.className = 'item' + (it.id === state.selectedId ? ' selected' : '');
       el.dataset.id = it.id;
-      el.title = it.type === 'sig' ? 'التوقيع — اسحب لتحريكه' : 'الختم — اسحب لتحريكه';
+      el.title = ITEM_LABEL[it.type][1];
       const img = document.createElement('img');
       img.src = it.src;
       img.draggable = false;
-      img.alt = it.type === 'sig' ? 'توقيع' : 'ختم';
+      img.alt = it.text || ITEM_LABEL[it.type][0];
       el.appendChild(img);
       for (const c of ['nw', 'ne', 'sw', 'se']) {
         const h = document.createElement('div');
@@ -405,16 +407,24 @@
         h.dataset.corner = c;
         el.appendChild(h);
       }
-      // شريط صغير فوق العنصر المحدد: ألوان التوقيع + حذف
+      // شريط صغير فوق العنصر المحدد: تعديل النص + الألوان + حذف
       const bar = document.createElement('div');
       bar.className = 'item-bar';
       bar.addEventListener('pointerdown', (e) => e.stopPropagation());
-      if (it.type === 'sig') {
+      if (it.type === 'text') {
+        const ed = document.createElement('button');
+        ed.className = 'edit';
+        ed.textContent = 'تعديل';
+        ed.addEventListener('click', (e) => { e.stopPropagation(); openText(it.id); });
+        bar.appendChild(ed);
+        el.addEventListener('dblclick', (e) => { if (!bar.contains(e.target)) openText(it.id); });
+      }
+      if (it.type !== 'stamp') {
         for (const [color, label] of INK_COLORS) {
           const sw = document.createElement('button');
           sw.className = 'ink' + (it.color === color ? ' on' : '');
           sw.style.setProperty('--c', color);
-          sw.title = 'لون التوقيع: ' + label;
+          sw.title = 'اللون: ' + label;
           sw.addEventListener('click', (e) => { e.stopPropagation(); recolorItem(it.id, color); });
           bar.appendChild(sw);
         }
@@ -428,12 +438,19 @@
       positionEl(el, it);
       el.addEventListener('pointerdown', (e) => startInteraction(e, it, el));
       p.overlay.appendChild(el);
+      placeBar(el);
     }
   }
 
+  const ITEM_LABEL = {
+    sig: ['توقيع', 'التوقيع — اسحب لتحريكه'],
+    stamp: ['ختم', 'الختم — اسحب لتحريكه'],
+    text: ['نص', 'النص — اسحب لتحريكه، وانقر مرتين لتعديله'],
+  };
+
   const INK_COLORS = [['#0b1f5c', 'أزرق داكن'], ['#111111', 'أسود'], ['#1d4ed8', 'أزرق']];
 
-  // يعيد تلوين التوقيع بلون واحد مع الحفاظ على شفافية حوافه
+  // يعيد تلوين التوقيع أو النص بلون واحد مع الحفاظ على شفافية حوافه
   async function recolorItem(id, color) {
     const it = state.items.find((i) => i.id === id);
     if (!it || it.color === color) return;
@@ -459,6 +476,18 @@
     el.style.top = it.y * z + 'px';
     el.style.width = it.w * z + 'px';
     el.style.height = it.h * z + 'px';
+    placeBar(el);
+  }
+
+  // يبقي شريط العنصر داخل حدود الصفحة عندما يكون العنصر قرب حافتها
+  function placeBar(el) {
+    const bar = el.querySelector('.item-bar');
+    if (!bar || !bar.offsetWidth) return;
+    const half = bar.offsetWidth / 2, c = el.offsetLeft + el.offsetWidth / 2;
+    const pageW = el.parentElement.clientWidth;
+    const shift = pageW > half * 2 ? clamp(c, half, pageW - half) - c : 0;
+    bar.style.setProperty('--shift', shift + 'px');
+    bar.classList.toggle('below', el.offsetTop < bar.offsetHeight + 10);
   }
 
   /* ------------------------------------------------------------------ */
@@ -492,16 +521,17 @@
       if (o.page !== pi || o.id === selfId) continue;
       xs.push(o.x, o.x + o.w / 2, o.x + o.w);
       ys.push(o.y, o.y + o.h / 2, o.y + o.h);
+      if (o.base) ys.push(o.y + o.h * o.base);
     }
     for (const l of p.textLines || []) { xs.push(l.x0, l.x1); ys.push(l.y); }
     return { xs, ys };
   }
 
   // أقرب محاذاة لبداية العنصر أو منتصفه أو نهايته ضمن مسافة الجذب
-  function snapAxis(pos, size, targets, tol) {
+  function snapAxis(pos, size, targets, tol, offs = [0, size / 2, size]) {
     let best = null;
     for (const v of targets) {
-      for (const off of [0, size / 2, size]) {
+      for (const off of offs) {
         const d = v - (pos + off);
         if (Math.abs(d) <= tol && (!best || Math.abs(d) < Math.abs(best.d))) best = { d, v };
       }
@@ -592,7 +622,9 @@
           loadTextLines(p);
           const { xs, ys } = guideTargets(target, it.id);
           const tol = 6 / z;
-          const sx = snapAxis(it.x, it.w, xs, tol), sy = snapAxis(it.y, it.h, ys, tol);
+          const sx = snapAxis(it.x, it.w, xs, tol), 
+            // النص يجلس على خط السطر نفسه لا على حافة إطاره
+            sy = snapAxis(it.y, it.h, ys, tol, it.base ? [it.h * it.base] : undefined);
           if (sx) { it.x = clamp(it.x + sx.d, 0, p.vp.width - it.w); gx = sx.v; }
           if (sy) { it.y = clamp(it.y + sy.d, 0, p.vp.height - it.h); gy = sy.v; }
         }
@@ -995,6 +1027,101 @@
   }
 
   /* ------------------------------------------------------------------ */
+  /* الكتابة: الاسم والتاريخ وغيرهما                                     */
+  /* ------------------------------------------------------------------ */
+  const textModal = $('textModal'), textInput = $('textInput');
+  const TEXT_SIZE = 14; // حجم الخط الافتراضي بنقاط PDF
+  const text = { color: '#111111', editing: null };
+
+  // يرسم النص صورة شفافة عالية الدقة، فيتولى المتصفح تشكيل الحروف العربية واتجاهها
+  async function drawText(value, color) {
+    const PX = TEXT_SIZE * 8, LINE = PX * 1.5, PAD = PX * 0.12;
+    const font = `500 ${PX}px Tajawal, "Segoe UI", Tahoma, Arial, sans-serif`;
+    await document.fonts.load(font, value).catch(() => {});
+    const lines = value.split('\n');
+    const c = document.createElement('canvas');
+    let ctx = c.getContext('2d');
+    ctx.font = font;
+    const textW = Math.max(...lines.map((l) => ctx.measureText(l).width));
+    const s = Math.min(1, 8000 / textW);
+    c.width = Math.ceil((textW + PAD * 2) * s);
+    c.height = Math.ceil(LINE * lines.length * s);
+    ctx = c.getContext('2d');
+    ctx.scale(s, s);
+    const first = value.match(/\p{L}/u);
+    const rtl = !!first && /[\u0590-\u08ff\ufb1d-\ufefc]/.test(first[0]);
+    ctx.font = font;
+    ctx.fillStyle = color;
+    ctx.direction = rtl ? 'rtl' : 'ltr';
+    ctx.textAlign = rtl ? 'right' : 'left';
+    ctx.textBaseline = 'alphabetic';
+    lines.forEach((l, i) => ctx.fillText(l, rtl ? textW + PAD : PAD, LINE * (i + 0.72)));
+    return {
+      src: c.toDataURL('image/png'), rtl,
+      w: c.width / s / 8, h: c.height / s / 8, // بنقاط PDF عند الحجم الافتراضي
+      base: (lines.length - 1 + 0.72) / lines.length,
+    };
+  }
+
+  function setTextColor(color) {
+    text.color = color;
+    for (const s of textModal.querySelectorAll('.swatch')) s.classList.toggle('active', s.dataset.color === color);
+  }
+
+  function openText(id = null) {
+    const it = id && state.items.find((i) => i.id === id);
+    text.editing = it ? it.id : null;
+    $('textTitle').textContent = it ? 'تعديل النص' : 'اكتب النص';
+    $('textApply').textContent = it ? 'حفظ التعديل' : 'إضافة إلى المستند';
+    textInput.value = it ? it.text : '';
+    if (it) setTextColor(it.color);
+    const now = new Date();
+    $('dateHijri').textContent = formatDate(now, 'islamic-umalqura') + 'هـ';
+    $('dateGreg').textContent = formatDate(now, 'gregory') + 'م';
+    $('textApply').disabled = !textInput.value.trim();
+    textModal.hidden = false;
+    textInput.focus();
+  }
+
+  function formatDate(date, calendar) {
+    const parts = new Intl.DateTimeFormat(`en-u-ca-${calendar}-nu-latn`, { year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(date);
+    const get = (t) => parts.find((p) => p.type === t).value;
+    return `${get('year')}/${get('month')}/${get('day')}`;
+  }
+
+  // يُدرج التاريخ في موضع المؤشر، فيمكن كتابة «التاريخ:» قبله
+  function insertText(value) {
+    const a = textInput.selectionStart;
+    const gap = a > 0 && !/\s$/.test(textInput.value.slice(0, a)) ? ' ' : '';
+    textInput.setRangeText(gap + value, a, textInput.selectionEnd, 'end');
+    $('textApply').disabled = false;
+    textInput.focus();
+  }
+
+  async function applyText() {
+    const value = textInput.value.replace(/\r/g, '').trim();
+    if (!value || textModal.hidden) return;
+    const { color, editing } = text;
+    textModal.hidden = true;
+    const t = await drawText(value, color);
+    const extra = { text: value, color, base: t.base, natW: t.w };
+    const it = editing && state.items.find((i) => i.id === editing);
+    if (!it) return addItem('text', t.src, t.w / t.h, t.w, extra);
+    if (it.text === value && it.color === color) return;
+    // يبقى حجم الخط الذي اختاره المستخدم، وتبقى بداية السطر في مكانها
+    const p = state.pages[it.page];
+    const k = Math.min(it.w / it.natW, p.vp.width / t.w, p.vp.height / t.h);
+    const w = t.w * k, h = t.h * k;
+    pushHistory();
+    Object.assign(it, extra, {
+      src: t.src, w, h,
+      x: clamp(t.rtl ? it.x + it.w - w : it.x, 0, p.vp.width - w),
+      y: clamp(it.y, 0, p.vp.height - h),
+    });
+    renderItems();
+  }
+
+  /* ------------------------------------------------------------------ */
   /* التصدير                                                             */
   /* ------------------------------------------------------------------ */
   function dataUrlToBytes(url) {
@@ -1030,7 +1157,7 @@
   async function exportPdf(deliver, action) {
     if (!state.pdf) return;
     if (!state.items.length &&
-        !(await ask('لم تُضف توقيعًا أو ختمًا بعد. هل تريد المتابعة بالمستند كما هو؟', action))) return;
+        !(await ask('لم تُضف شيئًا إلى المستند بعد. هل تريد المتابعة بالمستند كما هو؟', action))) return;
     busy(true, 'جارٍ إنشاء ملف PDF…');
     try {
       let doc = await PDFDocument.load(state.bytes, { ignoreEncryption: true, updateMetadata: false });
@@ -1134,6 +1261,13 @@
   fileInput.onchange = () => openFile(fileInput.files);
   $('btnSign').onclick = () => chooseOrNew('sig');
   $('btnStamp').onclick = () => chooseOrNew('stamp');
+  $('btnText').onclick = () => openText();
+  $('textApply').onclick = applyText;
+  $('textClose').onclick = () => (textModal.hidden = true);
+  textInput.oninput = () => ($('textApply').disabled = !textInput.value.trim());
+  $('dateHijri').onclick = (e) => insertText(e.currentTarget.textContent);
+  $('dateGreg').onclick = (e) => insertText(e.currentTarget.textContent);
+  for (const sw of textModal.querySelectorAll('.swatch')) sw.onclick = () => setTextColor(sw.dataset.color);
   $('btnUndo').onclick = undo;
   $('btnDelete').onclick = () => deleteItem();
   $('btnDownload').onclick = () => exportPdf(saveSigned, 'تنزيل');
@@ -1145,9 +1279,9 @@
   $('sigApply').onclick = applySignature;
   $('sigClose').onclick = () => closeSignaturePad(true);
   sigModal.addEventListener('pointerdown', (e) => { if (e.target === sigModal) closeSignaturePad(true); });
-  for (const sw of document.querySelectorAll('.swatch')) {
+  for (const sw of sigModal.querySelectorAll('.swatch')) {
     sw.onclick = () => {
-      document.querySelectorAll('.swatch').forEach((s) => s.classList.remove('active'));
+      sigModal.querySelectorAll('.swatch').forEach((s) => s.classList.remove('active'));
       sw.classList.add('active');
       sig.color = sw.dataset.color;
     };
@@ -1197,6 +1331,11 @@
     }
     if (!sigModal.hidden) {
       if (e.key === 'Escape') closeSignaturePad(true);
+      return;
+    }
+    if (!textModal.hidden) {
+      if (e.key === 'Escape') textModal.hidden = true;
+      else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) applyText();
       return;
     }
     if (e.target.matches('input, textarea')) return;
